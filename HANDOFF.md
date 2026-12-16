@@ -60,5 +60,5 @@ Distributed POC: DeepSeek-V4.1-Flash-1017 IST-DAS 2.00bpw (IQ2_XXS) across tr4 (
 4. Single-host baseline on :8080 during user GPU window (re-record vs 2026-12-11 numbers).
 5. Numerics parity gate: full-model vs 2-stage split, greedy logits/token equality (PRD acceptance) — next.
 6. tr42 RAM budget for stage B: 10 layers (~27.6 GiB experts) + its KV rings; confirm via `describe()`/info_lines once shim loads subsets.
-7. Speedy branch `distrata-stage-shim` (commits 44d5cd2, fd5a307) is LOCAL ONLY — push blocked: gh account `suedenglehem` has no write to DevDock-AI/Speedy (403). Needs owner credentials.
+7. Speedy branch `distrata-stage-shim` (commits 44d5cd2, fd5a307, 95a4c30) is PUSHED to public fork `git@github.com:suedenglehem/Speedy.git` (2026-12-16, user's call). Push to upstream DevDock-AI/Speedy still blocked (403, no write). Note: the speedy clone was SHALLOW — pushes of shallow history fail with "index-pack failed"; fixed via `git fetch --unshallow origin`. Local remote name: `ghdist`.
 8. Docker: `strata:src` (sm_86, STRATA_COMMIT arg) builds clean from a `git archive` context (working tree missing bench/ payloads); ghcr push stays release-gated.
