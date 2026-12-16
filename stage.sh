@@ -1,5 +1,6 @@
 #!/bin/bash
-# stage.sh — distrata two-host stage runner: ./stage.sh start [ids] [n] | stop | status | stats
+# stage.sh — distrata two-host stage runner: ./stage.sh start [ids] [n] | serve | stop | status | stats [SECONDS|live]
+# stats with an interval (seconds, or "live" = 10) refreshes continuously until Ctrl-C.
 #
 # toplogy: tr4 client (2x RTX 3090, layers 0-29 + head, DS4_SPLIT 15,15)
 #          tr42 server (RTX 3080 Ti, layers 30-39)  — TCP :5201 on the 10.0.0.0/24 testnet
@@ -89,7 +90,7 @@ status() {
     return 0
 }
 
-stats() {
+_stats() {
     echo "=== client (tr4):"
     [ -f "$LOG_CLI" ] && grep -E "prompt: |decode: " "$LOG_CLI" | tail -4
     [ -f "$LOG_CLI" ] && echo "hops sent: $(grep -c 'hop sent' "$LOG_CLI")  answered: $(grep -c 'hop done' "$LOG_CLI")"
@@ -105,11 +106,25 @@ stats() {
     ssh -o ConnectTimeout=8 tr42 "nvidia-smi --query-gpu=index,utilization.gpu,memory.used --format=csv,noheader | sed 's/^/tr42 /'" 2>/dev/null
 }
 
+stats() {
+    local iv="${1:-0}"
+    [ "$iv" = live ] && iv=10
+    case "$iv" in ''|*[!0-9]*) echo "stats: interval must be a number of seconds (or 'live' = 10); one-shot with no arg" >&2; return 1 ;; esac
+    if [ "$iv" -eq 0 ]; then _stats; return; fi
+    while :; do
+        printf '\033[H\033[2J'
+        printf '%s  (stats every %s s, Ctrl-C to quit)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$iv"
+        echo
+        _stats
+        sleep "$iv"
+    done
+}
+
 case "$1" in
     start)  start "$2" "$3" ;;
     serve)  serve ;;
     stop)   stop ;;
     status) status ;;
-    stats)  stats ;;
-    *) echo "usage: $0 start [ids_csv] [n] | serve | stop | status | stats" ; exit 1 ;;
+    stats)  stats "$2" ;;
+    *) echo "usage: $0 start [ids_csv] [n] | serve | stop | status | stats [SECONDS|live]" ; exit 1 ;;
 esac
