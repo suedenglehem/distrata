@@ -1,0 +1,67 @@
+From fd5a3070da907e96eb6b4b483cc21b3b9b52d4d6 Mon Sep 17 00:00:00 2001
+From: andrei <andrei.k.gml@gmail.com>
+Date: Wed, 16 Dec 2026 07:48:50 +0100
+Subject: [PATCH 2/3] dsv41: launch-check sticky probe + per-window sticky
+ clear
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+DS4_LAUNCH_CHECK now clears the sticky state before each checked
+launch, separating a prior call's error from the launch's own, and
+prints device + stream. Measured: the model load leaves one
+'invalid argument' sticky per process (unchecked call; all launches
+succeed — standalone repros of embed/hc_mix_split at the named
+grids pass). forward_serial clears the sticky at window entry so
+the engine's own checks name their own errors.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ src/dsv41/ds4_launch.h | 14 +++++++++++---
+ src/dsv41/ds4_model.cu |  1 +
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/dsv41/ds4_launch.h b/src/dsv41/ds4_launch.h
+index 553f523..0600143 100644
+--- a/src/dsv41/ds4_launch.h
++++ b/src/dsv41/ds4_launch.h
+@@ -9,13 +9,21 @@
+ template <class... KA, class... CA>
+ inline void strata_ds4_launch_at(const char* file, int line, void (*kernel)(KA...), dim3 grid, dim3 block, size_t shared,
+                                  cudaStream_t stream, CA&&... args) {
+-    kernel<<<grid, block, shared, stream>>>(static_cast<KA>(args)...);
+     static const bool check = std::getenv("DS4_LAUNCH_CHECK") != nullptr;   // report the launch that failed (not a later call)
+     if (check) {
++        const cudaError_t pre = cudaGetLastError();   // (clear the sticky state: separate a prior call's error from this launch's)
++        kernel<<<grid, block, shared, stream>>>(static_cast<KA>(args)...);
+         const cudaError_t e = cudaGetLastError();
++        int dev = -1;
++        cudaGetDevice(&dev);
++        if (pre != cudaSuccess)
++            std::fprintf(stderr, "ds4 sticky-before at %s:%d: %s (dev %d stream %p)\n", file, line,
++                         cudaGetErrorString(pre), dev, (void*) stream);
+         if (e != cudaSuccess)
+-            std::fprintf(stderr, "ds4 launch failed at %s:%d: %s (grid %u,%u,%u block %u,%u,%u shared %zu)\n", file, line,
+-                         cudaGetErrorString(e), grid.x, grid.y, grid.z, block.x, block.y, block.z, shared);
++            std::fprintf(stderr, "ds4 launch failed at %s:%d: %s (grid %u,%u,%u block %u,%u,%u shared %zu dev %d stream %p)\n", file, line,
++                         cudaGetErrorString(e), grid.x, grid.y, grid.z, block.x, block.y, block.z, shared, dev, (void*) stream);
++    } else {
++        kernel<<<grid, block, shared, stream>>>(static_cast<KA>(args)...);
+     }
+ }
+ #define strata_ds4_launch(...) strata_ds4_launch_at(__FILE__, __LINE__, __VA_ARGS__)
+diff --git a/src/dsv41/ds4_model.cu b/src/dsv41/ds4_model.cu
+index 16d9efd..4a972ed 100644
+--- a/src/dsv41/ds4_model.cu
++++ b/src/dsv41/ds4_model.cu
+@@ -9626,6 +9626,7 @@ struct Model::Impl {
+         const int D = g.dim, H = g.hc;
+         int cur = L[0].dev;
+         bool stg_applied = false;       // (a stage server) whether this window's state has come in from the wire yet
++        cudaGetLastError();             // (stage) clear any sticky from the load/wire path: a window's own checks must name their own errors (measured: the load leaves one "invalid argument" sticky per process; every launch in the window succeeds)
+         if (ds4_dbg("DS4_SYNC_WIN")) cudaDeviceSynchronize();
+         {
+             Dev& d = devs[(size_t) cur];
+-- 
+2.43.0
+

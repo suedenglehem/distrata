@@ -1,0 +1,46 @@
+From 95a4c30864c7c516298e6ed0dbb84a3a04b97928 Mon Sep 17 00:00:00 2001
+From: andrei <andrei.k.gml@gmail.com>
+Date: Wed, 16 Dec 2026 14:45:50 +0100
+Subject: [PATCH 3/3] dsv41: clear sticky CUDA error before sampler launches
+ (serve mode)
+
+The model load leaves one sticky "invalid argument" per process; serve
+mode's first CHECKED call is sample_tokens/spec launches, which then
+exit(1) on the stale code (benchmark mode was shielded by the
+forward_serial entry clear). Clear the sticky right before each
+sampler launch so the check reports the launch's own result.
+Validated on the two-host stage rig: served chat completions work,
+decode 18-20 tok/s across the wire.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ src/dsv41/vendor/sampler.cu | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/dsv41/vendor/sampler.cu b/src/dsv41/vendor/sampler.cu
+index 60062fb..58ab3ae 100644
+--- a/src/dsv41/vendor/sampler.cu
++++ b/src/dsv41/vendor/sampler.cu
+@@ -706,7 +706,8 @@ void sample_tokens(const float* logits, int n_tokens, int n_vocab, const int* hi
+                                                        p.penalty_present, p.logit_bias, out))
+             return;
+ #endif
+-        strata_ds4_launch(sampler_greedy_kernel, (unsigned) n_tokens, gthreads, shmem, (cudaStream_t) stream, 
++        cudaGetLastError();  // (stage) clear any sticky (the model load leaves one): this launch's own result is checked below
++        strata_ds4_launch(sampler_greedy_kernel, (unsigned) n_tokens, gthreads, shmem, (cudaStream_t) stream,
+             logits, n_vocab, history, history_len, p, p.penalty_last_n, p.penalty_last_n, out);
+     } else {
+         // The same block-per-token shape: the selection's k argmax rounds reduce inside the block.  See
+@@ -715,7 +716,8 @@ void sample_tokens(const float* logits, int n_tokens, int n_vocab, const int* hi
+         host_sample<0>(logits, n_tokens, n_vocab, history, history_len, p, out, nullptr, nullptr);
+         return;
+ #endif
+-        strata_ds4_launch(sampler_kernel<0>, (unsigned) n_tokens, 1024, shmem, (cudaStream_t) stream, 
++        cudaGetLastError();  // (stage) clear any sticky (the model load leaves one): this launch's own result is checked below
++        strata_ds4_launch(sampler_kernel<0>, (unsigned) n_tokens, 1024, shmem, (cudaStream_t) stream,
+             logits, n_vocab, n_tokens, history, history_len, p, out, nullptr, nullptr);
+     }
+     const cudaError_t e = cudaGetLastError();
+-- 
+2.43.0
+
