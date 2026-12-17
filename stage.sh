@@ -41,7 +41,7 @@ stop() {
 
 start_srv() {
     echo "starting tr42 server (3080 Ti, layers 30-39, :5201) ..."
-    ssh tr42 "nohup env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 $EXE42 --pack $PACK --gpus 0 --layers 30-40 --stage server=5201 --max-context 16384 -v > $LOG_SRV 2>&1 < /dev/null & echo SRV_PID=\$!" | grep -o 'SRV_PID=[0-9]*' || echo "WARN: server pid not reported"
+    ssh tr42 "nohup env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0 $EXE42 --pack $PACK --gpus 0 --layers 30-40 --stage server=5201 --max-context 266240 -v > $LOG_SRV 2>&1 < /dev/null & echo SRV_PID=\$!" | grep -o 'SRV_PID=[0-9]*' || echo "WARN: server pid not reported"
     local i
     for i in $(seq 1 240); do
         ssh -o ConnectTimeout=8 tr42 "grep -q listening $LOG_SRV" 2>/dev/null && return 0
@@ -59,7 +59,7 @@ start() {
     echo "server listening; starting tr4 client (2x3090, layers 0-29, ids=$ids n=$n) ..."
     nohup env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,2 DS4_SPLIT=15,15 $EXE4 \
         --pack $PACK --gpus 0,1 --layers 0-30 --stage client=10.0.0.2:5201 \
-        --max-context 16384 --ids "$ids" --n "$n" -v > "$LOG_CLI" 2>&1 < /dev/null &
+        --max-context 266240 --ids "$ids" --n "$n" -v > "$LOG_CLI" 2>&1 < /dev/null &
     echo $! > "$PID_CLI"
     echo "client started (pid $(cat $PID_CLI)); log: $LOG_CLI — watch with: $0 stats"
 }
